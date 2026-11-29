@@ -139,5 +139,69 @@ class SetlistCardTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
 
+class BadInputTest(unittest.TestCase):
+    def _run(self, path):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(path)],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def _assert_bad_input(self, path, *must_contain):
+        result = self._run(path)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(result.stderr.startswith("setlist-card: "), result.stderr)
+        for fragment in must_contain:
+            self.assertIn(fragment, result.stderr, result.stderr)
+
+    def test_missing_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "missing.json"
+            self._assert_bad_input(path, str(path))
+
+    def test_invalid_json(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "broken.json"
+            path.write_text("{ not valid json", encoding="utf-8")
+            self._assert_bad_input(path, str(path))
+
+    def test_top_level_object_not_list(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "object.json"
+            path.write_text(
+                '{"title": "A", "key": "G", "bpm": 120, "capo": 0, "notes": ""}',
+                encoding="utf-8",
+            )
+            self._assert_bad_input(path, str(path))
+
+    def test_directory_instead_of_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._assert_bad_input(tmpdir, tmpdir)
+
+    def test_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "latin1.json"
+            path.write_bytes(b'[{"title": "Caf\xe9"}]')
+            self._assert_bad_input(path, str(path))
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "permission bits are not enforced here")
+    def test_unreadable_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "locked.json"
+            path.write_text("[]", encoding="utf-8")
+            path.chmod(0)
+            self._assert_bad_input(path, str(path))
+
+    def test_song_missing_bpm(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "song.json"
+            path.write_text('[{"title": "A", "key": "G", "capo": 0, "notes": ""}]', encoding="utf-8")
+            self._assert_bad_input(path, "song 1", "bpm")
+
+
 if __name__ == "__main__":
     unittest.main()

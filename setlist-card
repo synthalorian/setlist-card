@@ -48,8 +48,33 @@ def main(argv=None):
     if len(args) != 1:
         sys.stderr.write("usage: setlist-card songs.json\n")
         return 2
-    with open(args[0], encoding="utf-8") as handle:
-        songs = json.load(handle)
+    path = args[0]
+    try:
+        with open(path, encoding="utf-8") as handle:
+            songs = json.load(handle)
+    except FileNotFoundError:
+        sys.stderr.write(f"setlist-card: file not found: {path}\n")
+        return 2
+    except UnicodeDecodeError:
+        sys.stderr.write(f"setlist-card: {path} is not valid UTF-8\n")
+        return 2
+    except OSError as exc:
+        sys.stderr.write(f"setlist-card: cannot read {path}: {exc.strerror or exc}\n")
+        return 2
+    except json.JSONDecodeError as exc:
+        sys.stderr.write(f"setlist-card: invalid JSON in {path}: {exc}\n")
+        return 2
+    if not isinstance(songs, list):
+        sys.stderr.write(f"setlist-card: expected a JSON list in {path}, got {type(songs).__name__}\n")
+        return 2
+    for index, song in enumerate(songs, start=1):
+        if not isinstance(song, dict):
+            sys.stderr.write(f"setlist-card: song {index} is not an object\n")
+            return 2
+        missing = [key for key in ("title", "key", "bpm", "capo", "notes") if key not in song]
+        if missing:
+            sys.stderr.write(f"setlist-card: song {index} missing key '{missing[0]}'\n")
+            return 2
     sys.stdout.write(render(songs))
     return 0
 
