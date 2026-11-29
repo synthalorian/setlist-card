@@ -1,5 +1,8 @@
+import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -63,6 +66,141 @@ class SetlistCardTest(unittest.TestCase):
         self.assertEqual(result.stdout, EXPECTED)
         self.assertTrue(result.stdout.endswith("\n"))
         self.assertFalse(result.stdout.endswith("\n\n"))
+
+    def _run(self, songs):
+        """Write songs to a temp JSON file and run the script on it."""
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".json", encoding="utf-8", delete=False
+        ) as handle:
+            json.dump(songs, handle)
+            path = handle.name
+        try:
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), path],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+        finally:
+            os.unlink(path)
+
+    def test_empty_array_renders_empty_string(self):
+        result = self._run([])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_single_song_two_lines_no_blank_lines(self):
+        song = {"title": "City Nights", "key": "G", "bpm": 120, "capo": 0, "notes": ""}
+        result = self._run([song])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 2)
+        self.assertNotIn("\n\n", result.stdout)
+        self.assertTrue(result.stdout.endswith("\n"))
+        self.assertFalse(result.stdout.endswith("\n\n"))
+
+    def test_null_notes_renders_two_spaces(self):
+        song = {"title": "City Nights", "key": "G", "bpm": 120, "capo": 0, "notes": None}
+        result = self._run([song])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[1], "  ")
+
+    def test_bpm_truncated_to_four_characters(self):
+        song = {"title": "City Nights", "key": "G", "bpm": 12345, "capo": 0, "notes": ""}
+        result = self._run([song])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        line1 = result.stdout.splitlines()[0]
+        self.assertEqual(len(line1), 72)
+        self.assertEqual(line1[40:44], "1234")
+
+    def test_first_lines_seventy_two_for_varied_titles(self):
+        songs = [
+            {"title": "A", "key": "G", "bpm": 120, "capo": 0, "notes": ""},
+            {"title": "B" * 32, "key": "G", "bpm": 120, "capo": 0, "notes": ""},
+            {"title": "C" * 40, "key": "G", "bpm": 120, "capo": 0, "notes": ""},
+        ]
+        result = self._run(songs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        blocks = result.stdout.split("\n\n")
+        self.assertEqual(len(blocks), 3)
+        for block in blocks:
+            self.assertEqual(len(block.splitlines()[0]), 72)
+
+    def test_no_args_usage_to_stderr_exit_two(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("usage", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+
+class BadInputTest(unittest.TestCase):
+    def _run(self, path):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(path)],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    def _assert_bad_input(self, path, *must_contain):
+        result = self._run(path)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(result.stderr.startswith("setlist-card: "), result.stderr)
+        for fragment in must_contain:
+            self.assertIn(fragment, result.stderr, result.stderr)
+
+    def test_missing_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "missing.json"
+            self._assert_bad_input(path, str(path))
+
+    def test_invalid_json(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "broken.json"
+            path.write_text("{ not valid json", encoding="utf-8")
+            self._assert_bad_input(path, str(path))
+
+    def test_top_level_object_not_list(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "object.json"
+            path.write_text(
+                '{"title": "A", "key": "G", "bpm": 120, "capo": 0, "notes": ""}',
+                encoding="utf-8",
+            )
+            self._assert_bad_input(path, str(path))
+
+    def test_directory_instead_of_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._assert_bad_input(tmpdir, tmpdir)
+
+    def test_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "latin1.json"
+            path.write_bytes(b'[{"title": "Caf\xe9"}]')
+            self._assert_bad_input(path, str(path))
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "permission bits are not enforced here")
+    def test_unreadable_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "locked.json"
+            path.write_text("[]", encoding="utf-8")
+            path.chmod(0)
+            self._assert_bad_input(path, str(path))
+
+    def test_song_missing_bpm(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "song.json"
+            path.write_text('[{"title": "A", "key": "G", "capo": 0, "notes": ""}]', encoding="utf-8")
+            self._assert_bad_input(path, "song 1", "bpm")
 
 
 if __name__ == "__main__":
