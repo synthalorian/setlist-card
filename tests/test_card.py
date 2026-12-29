@@ -217,6 +217,17 @@ class BadInputTest(unittest.TestCase):
             )
             self._assert_bad_input(path, "invalid JSON", str(path))
 
+    def test_non_json_numeric_constants_rejected(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(token=token):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    path = Path(tmpdir) / "constant.json"
+                    path.write_text(
+                        '[{"title": "A", "key": "G", "bpm": ' + token + ', "capo": 0, "notes": ""}]',
+                        encoding="utf-8",
+                    )
+                    self._assert_bad_input(path, "invalid JSON", str(path))
+
     def test_song_missing_bpm(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "song.json"

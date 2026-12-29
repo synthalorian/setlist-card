@@ -11,6 +11,10 @@ BPM_WIDTH = 4
 CAPO_WIDTH = 27
 
 
+def _reject_constant(value):
+    raise ValueError(f"invalid JSON constant {value}")
+
+
 def _fit(value, width, align):
     text = str(value)[:width]
     if align == "right":
@@ -51,7 +55,7 @@ def main(argv=None):
     path = args[0]
     try:
         with open(path, encoding="utf-8") as handle:
-            songs = json.load(handle)
+            songs = json.load(handle, parse_constant=_reject_constant)
     except FileNotFoundError:
         sys.stderr.write(f"setlist-card: file not found: {path}\n")
         return 2
