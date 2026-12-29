@@ -126,6 +126,27 @@ class SetlistCardTest(unittest.TestCase):
         for block in blocks:
             self.assertEqual(len(block.splitlines()[0]), 72)
 
+    def test_embedded_line_breaks_stay_on_two_card_lines(self):
+        song = {
+            "title": "City\nNights\r\nLive",
+            "key": "G\n7",
+            "bpm": 120,
+            "capo": 0,
+            "notes": "verse 1\r\nverse 2\u2028tag",
+        }
+        result = self._run([song])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        line1 = (
+            "01 "
+            "City Nights Live"
+            + (" " * 16)
+            + "G 7  "
+            " 120 "
+            + (" " * 27)
+        )
+        self.assertEqual(len(line1), 72)
+        self.assertEqual(result.stdout, line1 + "\n  verse 1 verse 2 tag\n")
+
     def test_no_args_usage_to_stderr_exit_two(self):
         result = subprocess.run(
             [sys.executable, str(SCRIPT)],

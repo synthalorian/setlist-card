@@ -2,6 +2,7 @@
 """Print a fixed-width rehearsal card from a setlist JSON file."""
 
 import json
+import re
 import sys
 
 LINE_WIDTH = 72
@@ -9,14 +10,19 @@ TITLE_WIDTH = 32
 KEY_WIDTH = 5
 BPM_WIDTH = 4
 CAPO_WIDTH = 27
+LINE_BREAK_RE = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 
 
 def _reject_constant(value):
     raise ValueError(f"invalid JSON constant {value}")
 
 
+def _single_line(value):
+    return LINE_BREAK_RE.sub(" ", str(value))
+
+
 def _fit(value, width, align):
-    text = str(value)[:width]
+    text = _single_line(value)[:width]
     if align == "right":
         return text.rjust(width)
     return text.ljust(width)
@@ -35,8 +41,8 @@ def format_song(index, song):
         f"{_fit(song['bpm'], BPM_WIDTH, 'right')} "
         f"{capo_field}"
     )
-    notes = song["notes"] if song["notes"] is not None else ""
-    line2 = ("  " + str(notes))[:LINE_WIDTH]
+    notes = "" if song["notes"] is None else _single_line(song["notes"])
+    line2 = ("  " + notes)[:LINE_WIDTH]
     return line1 + "\n" + line2
 
 
