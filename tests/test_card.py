@@ -196,6 +196,27 @@ class BadInputTest(unittest.TestCase):
             path.chmod(0)
             self._assert_bad_input(path, str(path))
 
+    def test_deeply_nested_json_exits_two_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "deep.json"
+            path.write_text("[" * 10000 + "]" * 10000, encoding="utf-8")
+            self._assert_bad_input(path, "invalid JSON", str(path))
+
+    @unittest.skipIf(
+        not hasattr(sys, "get_int_max_str_digits")
+        or sys.get_int_max_str_digits() == 0,
+        "integer string conversion limit is unavailable or disabled",
+    )
+    def test_oversized_integer_literal_exits_two_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "huge-int.json"
+            digits = "9" * (sys.get_int_max_str_digits() + 10)
+            path.write_text(
+                '[{"title": "A", "key": "G", "bpm": ' + digits + ', "capo": 0, "notes": ""}]',
+                encoding="utf-8",
+            )
+            self._assert_bad_input(path, "invalid JSON", str(path))
+
     def test_song_missing_bpm(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "song.json"

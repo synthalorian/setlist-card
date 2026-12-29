@@ -64,6 +64,12 @@ def main(argv=None):
     except json.JSONDecodeError as exc:
         sys.stderr.write(f"setlist-card: invalid JSON in {path}: {exc}\n")
         return 2
+    except ValueError as exc:
+        sys.stderr.write(f"setlist-card: invalid JSON in {path}: {exc}\n")
+        return 2
+    except RecursionError:
+        sys.stderr.write(f"setlist-card: invalid JSON in {path}: nesting too deep\n")
+        return 2
     if not isinstance(songs, list):
         sys.stderr.write(f"setlist-card: expected a JSON list in {path}, got {type(songs).__name__}\n")
         return 2
