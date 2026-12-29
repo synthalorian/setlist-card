@@ -147,6 +147,38 @@ class SetlistCardTest(unittest.TestCase):
         self.assertEqual(len(line1), 72)
         self.assertEqual(result.stdout, line1 + "\n  verse 1 verse 2 tag\n")
 
+    def test_utf8_output_not_limited_by_stdout_encoding(self):
+        song = {"title": "Café ☕", "key": "G", "bpm": 120, "capo": 0, "notes": "déjà vu"}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "utf8.json"
+            path.write_text(json.dumps([song], ensure_ascii=False), encoding="utf-8")
+            env = dict(os.environ, PYTHONIOENCODING="ascii")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(path)],
+                check=False,
+                capture_output=True,
+                env=env,
+            )
+        expected = (
+            "01 "
+            + "Café ☕".ljust(32)
+            + "G".ljust(5)
+            + " 120 "
+            + (" " * 27)
+            + "\n  déjà vu\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.decode("utf-8"), expected)
+
+    def test_unpaired_surrogate_escape_does_not_crash_output(self):
+        song = {"title": "Bad\uD800Title", "key": "G", "bpm": 120, "capo": 0, "notes": ""}
+        result = self._run([song])
+        expected_line1 = (
+            "01 " + "Bad?Title".ljust(32) + "G".ljust(5) + " 120 " + (" " * 27)
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected_line1 + "\n  \n")
+
     def test_no_args_usage_to_stderr_exit_two(self):
         result = subprocess.run(
             [sys.executable, str(SCRIPT)],

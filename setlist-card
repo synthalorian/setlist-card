@@ -91,7 +91,12 @@ def main(argv=None):
         if missing:
             sys.stderr.write(f"setlist-card: song {index} missing key '{missing[0]}'\n")
             return 2
-    sys.stdout.write(render(songs))
+    output = render(songs).encode("utf-8", errors="replace")
+    stream = getattr(sys.stdout, "buffer", None)
+    if stream is None:
+        sys.stdout.write(output.decode("utf-8"))
+    else:
+        stream.write(output)
     return 0
 
 
