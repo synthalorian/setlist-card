@@ -179,6 +179,37 @@ class SetlistCardTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected_line1 + "\n  \n")
 
+    def test_double_dash_allows_dash_prefixed_filename(self):
+        song = {"title": "City Nights", "key": "G", "bpm": 120, "capo": 0, "notes": ""}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            name = "-songs.json"
+            Path(tmpdir, name).write_text(json.dumps([song]), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--", name],
+                cwd=tmpdir,
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 2)
+        self.assertTrue(result.stdout.startswith("01 City Nights"))
+
+    def test_bare_double_dash_prints_usage_exit_two(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--"],
+                cwd=tmpdir,
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("usage", result.stderr)
+
     def test_no_args_usage_to_stderr_exit_two(self):
         result = subprocess.run(
             [sys.executable, str(SCRIPT)],
